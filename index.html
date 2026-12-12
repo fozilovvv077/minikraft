@@ -1,0 +1,1572 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Voxel Craft - Minecraft Uslubidagi O'yin</title>
+    <!-- Three.js kutubxonasi (cdnjs.cloudflare.com dan) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        /* ================= 1. ASOSIY CSS USLUBLARI ================= */
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #111;
+            color: white;
+        }
+        #game-canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        /* Ekran o'rtasidagi nishon (+) */
+        #crosshair {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            width: 20px;
+            height: 20px;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            z-index: 10;
+            display: none;
+        }
+        #crosshair::before, #crosshair::after {
+            content: '';
+            position: absolute;
+            background: rgba(255, 255, 255, 0.85);
+            box-shadow: 0 0 2px #000;
+        }
+        #crosshair::before { top: 9px; left: 0; width: 20px; height: 2px; }
+        #crosshair::after { top: 0; left: 9px; width: 2px; height: 20px; }
+
+        /* Yuqori chap burchakdagi ma'lumotlar paneli */
+        #hud-info {
+            position: fixed;
+            top: 10px;
+            left: 10px;
+            background: rgba(0, 0, 0, 0.5);
+            padding: 10px 14px;
+            border-radius: 6px;
+            font-size: 13px;
+            line-height: 1.5;
+            pointer-events: none;
+            z-index: 10;
+            display: none;
+            border: 1px solid rgba(255,255,255,0.15);
+        }
+
+        /* Pastki tezkor panel (Hotbar) */
+        #hotbar {
+            position: fixed;
+            bottom: 15px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: none;
+            background: rgba(20, 20, 20, 0.8);
+            padding: 6px;
+            border-radius: 8px;
+            border: 2px solid #555;
+            gap: 6px;
+            z-index: 10;
+        }
+        .slot {
+            width: 52px;
+            height: 52px;
+            background: rgba(60, 60, 60, 0.7);
+            border: 2px solid #333;
+            border-radius: 4px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            cursor: pointer;
+            transition: transform 0.1s;
+        }
+        .slot.active {
+            border-color: #fff;
+            background: rgba(110, 110, 110, 0.9);
+            transform: scale(1.08);
+            box-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
+        }
+        .slot-num {
+            position: absolute;
+            top: 2px;
+            left: 4px;
+            font-size: 10px;
+            color: #ccc;
+            text-shadow: 1px 1px 0 #000;
+        }
+        .slot img {
+            width: 32px;
+            height: 32px;
+            image-rendering: pixelated;
+        }
+        #selected-item-name {
+            position: fixed;
+            bottom: 82px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.6);
+            padding: 4px 12px;
+            border-radius: 4px;
+            font-size: 14px;
+            font-weight: bold;
+            pointer-events: none;
+            display: none;
+            z-index: 10;
+        }
+
+        /* Menyular (Bosh menyu, Pauza, Sumka) */
+        .overlay-menu {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 18, 25, 0.88);
+            backdrop-filter: blur(5px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 20;
+            padding: 20px;
+        }
+        .menu-box {
+            background: #222630;
+            border: 2px solid #444b5e;
+            border-radius: 12px;
+            padding: 28px;
+            max-width: 760px;
+            width: 100%;
+            text-align: center;
+            box-shadow: 0 15px 40px rgba(0,0,0,0.6);
+        }
+        h1 {
+            font-size: 34px;
+            margin-bottom: 8px;
+            color: #4ade80;
+            text-shadow: 2px 2px 0 #000;
+            letter-spacing: 1px;
+        }
+        p.subtitle {
+            color: #aaa;
+            margin-bottom: 22px;
+            font-size: 14px;
+        }
+
+        /* Dunyo tanlash kartochkalari */
+        .world-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+        .world-card {
+            background: #2d3340;
+            border: 2px solid #3f4759;
+            border-radius: 8px;
+            padding: 14px;
+            cursor: pointer;
+            transition: all 0.2s;
+            text-align: left;
+        }
+        .world-card:hover {
+            border-color: #4ade80;
+            background: #353c4b;
+            transform: translateY(-2px);
+        }
+        .world-card h3 {
+            font-size: 16px;
+            margin-bottom: 5px;
+            color: #fff;
+        }
+        .world-card p {
+            font-size: 12px;
+            color: #bbb;
+            line-height: 1.4;
+        }
+
+        /* Tugmalar */
+        .btn {
+            background: #3b82f6;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            font-size: 15px;
+            font-weight: bold;
+            border-radius: 6px;
+            cursor: pointer;
+            margin: 6px;
+            transition: background 0.2s;
+        }
+        .btn:hover { background: #2563eb; }
+        .btn-green { background: #22c55e; }
+        .btn-green:hover { background: #16a34a; }
+        .btn-red { background: #ef4444; }
+        .btn-red:hover { background: #dc2626; }
+        .btn:disabled { background: #555; cursor: not-allowed; opacity: 0.6; }
+
+        /* Sumka (Inventar) oynasi */
+        #inventory-grid {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 8px;
+            max-height: 360px;
+            overflow-y: auto;
+            padding: 10px;
+            background: #181b22;
+            border-radius: 8px;
+            border: 1px solid #333;
+            margin-top: 15px;
+        }
+        .inv-item {
+            background: #2a2f3a;
+            border: 2px solid #3d4454;
+            border-radius: 6px;
+            padding: 8px 4px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            cursor: pointer;
+            transition: 0.15s;
+        }
+        .inv-item:hover {
+            border-color: #facc15;
+            background: #363d4c;
+        }
+        .inv-item img {
+            width: 36px;
+            height: 36px;
+            image-rendering: pixelated;
+            margin-bottom: 5px;
+        }
+        .inv-item span {
+            font-size: 11px;
+            color: #e5e7eb;
+            text-align: center;
+        }
+
+        /* Xabarnoma (Toast) */
+        #toast {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: rgba(34, 197, 94, 0.9);
+            color: white;
+            padding: 10px 18px;
+            border-radius: 6px;
+            font-weight: bold;
+            font-size: 14px;
+            display: none;
+            z-index: 50;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 3D O'yin sahnasi -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Nishon (+) -->
+    <div id="crosshair"></div>
+
+    <!-- HUD ma'lumotlari -->
+    <div id="hud-info">
+        <div><b>Dunyo:</b> <span id="hud-world">-</span> | <b>Vaqt:</b> <span id="hud-time">Kun</span></div>
+        <div><b>Koordinata:</b> <span id="hud-pos">0, 0, 0</span> | <b>Rejim:</b> <span id="hud-mode">Yurish</span></div>
+        <div style="color:#aaa; margin-top:4px; font-size:11px;">[WASD] Yurish | [2x Probel] Uchish | [E] Sumka | [Esc] Pauza</div>
+    </div>
+
+    <!-- Tanlangan blok nomi va Hotbar -->
+    <div id="selected-item-name">O't bloki</div>
+    <div id="hotbar"></div>
+
+    <!-- Xabarnoma -->
+    <div id="toast">O'yin saqlandi!</div>
+
+    <!-- 1. BOSH MENYU (Dunyo tanlash) -->
+    <div id="start-menu" class="overlay-menu">
+        <div class="menu-box">
+            <h1>VOXEL CRAFT 3D</h1>
+            <p class="subtitle">O'zingizga yoqqan dunyoni tanlang va qurishni boshlang!</p>
+            
+            <div class="world-grid">
+                <div class="world-card" onclick="startNewGame('normal')">
+                    <h3>🌲 Oddiy dunyo</h3>
+                    <p>Yashil o'tloqlar, daraxtlar, tepaliklar, ko'llar va yer osti rudalari.</p>
+                </div>
+                <div class="world-card" onclick="startNewGame('desert')">
+                    <h3>🌵 Cho'l dunyosi</h3>
+                    <p>Cheksiz qum barxanlari, kaktuslar va issiq quyosh.</p>
+                </div>
+                <div class="world-card" onclick="startNewGame('snow')">
+                    <h3>❄️ Qorli dunyo</h3>
+                    <p>Qor bilan qoplangan tekisliklar, muzlagan ko'llar va archalar.</p>
+                </div>
+                <div class="world-card" onclick="startNewGame('lava')">
+                    <h3>🌋 Olovli dunyo</h3>
+                    <p>Qora bazalt toshlar, qaynoq lava ko'llari va qizil osmon.</p>
+                </div>
+                <div class="world-card" onclick="startNewGame('sky')">
+                    <h3>☁️ Osmon orollari</h3>
+                    <p>Bulutlar orasida suzib yuruvchi orollar. Pastga tushib ketmang!</p>
+                </div>
+                <div class="world-card" onclick="startNewGame('flat')">
+                    <h3>🧱 Tekis dunyo</h3>
+                    <p>Katta inshootlar va tajribalar qurish uchun mutlaqo tekis maydon.</p>
+                </div>
+            </div>
+
+            <div style="border-top: 1px solid #3f4759; padding-top: 15px;">
+                <button id="btn-continue" class="btn btn-green" onclick="loadSavedGame()" disabled>💾 Saqlangan dunyoni davom ettirish</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. PAUZA MENYUSI (Esc) -->
+    <div id="pause-menu" class="overlay-menu" style="display: none;">
+        <div class="menu-box" style="max-width: 450px;">
+            <h1>O'YIN PAUZADA</h1>
+            <p class="subtitle">Boshqaruv: Sichqoncha chap — buzish, o'ng — qo'yish, E — sumka</p>
+            <button class="btn btn-green" style="width: 100%;" onclick="resumeGame()">▶️ O'yinga qaytish</button>
+            <button class="btn" style="width: 100%;" onclick="saveGame()">💾 Dunyoni saqlash (localStorage)</button>
+            <button class="btn btn-red" style="width: 100%;" onclick="exitToMenu()">🏠 Bosh menyuga chiqish</button>
+        </div>
+    </div>
+
+    <!-- 3. SUMKA / INVENTAR (E tugmasi) -->
+    <div id="inventory-menu" class="overlay-menu" style="display: none;">
+        <div class="menu-box">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <h2 style="color:#facc15;">🎒 SUMKA (Cheksiz resurslar)</h2>
+                <button class="btn btn-red" style="padding: 6px 14px;" onclick="toggleInventory(false)">Yopish [E]</button>
+            </div>
+            <p style="font-size: 13px; color: #bbb; text-align: left; margin-top: 5px;">
+                Kerakli blok yoki buyumni bosing — u pastki paneldagi (Hotbar) faol katakchaga tushadi.
+            </p>
+            <div id="inventory-grid"></div>
+        </div>
+    </div>
+
+<script>
+/* ============================================================================
+   1. BLOKLAR VA BUYUMLAR RO'YXATI HAMDA PIKSEL TEKSTURA GENERATORI
+   ============================================================================ */
+
+const ITEMS = {
+    1:  { id: 1,  name: "O't bloki",      solid: true,  type: 'block', top: '#4caf50', side: '#5d4037', sideTop: '#4caf50', bottom: '#5d4037' },
+    2:  { id: 2,  name: "Tuproq",         solid: true,  type: 'block', all: '#6d4c41' },
+    3:  { id: 3,  name: "Tosh",           solid: true,  type: 'block', all: '#757575' },
+    4:  { id: 4,  name: "Qum",            solid: true,  type: 'block', all: '#e6c27a' },
+    5:  { id: 5,  name: "Yog'och",        solid: true,  type: 'block', top: '#a1887f', side: '#4e342e', bottom: '#a1887f', flammable: true },
+    6:  { id: 6,  name: "Taxta",          solid: true,  type: 'block', all: '#bc8f56', pattern: 'planks', flammable: true },
+    7:  { id: 7,  name: "Barg",           solid: true,  type: 'block', all: '#2e7d32', transparent: true, flammable: true },
+    8:  { id: 8,  name: "Shisha",         solid: true,  type: 'block', all: '#b3e5fc', transparent: true, pattern: 'glass' },
+    9:  { id: 9,  name: "G'isht",         solid: true,  type: 'block', all: '#b74134', pattern: 'brick' },
+    10: { id: 10, name: "Qor",            solid: true,  type: 'block', all: '#f5f5f5' },
+    11: { id: 11, name: "Muz",            solid: true,  type: 'block', all: '#81d4fa', transparent: true },
+    12: { id: 12, name: "Obsidian",       solid: true,  type: 'block', all: '#1a1025' },
+    // Yunglar (har xil ranglarda)
+    13: { id: 13, name: "Oq yung",        solid: true,  type: 'block', all: '#eeeeee', flammable: true },
+    14: { id: 14, name: "Qizil yung",     solid: true,  type: 'block', all: '#d32f2f', flammable: true },
+    15: { id: 15, name: "Ko'k yung",      solid: true,  type: 'block', all: '#1976d2', flammable: true },
+    16: { id: 16, name: "Sariq yung",     solid: true,  type: 'block', all: '#fbc02d', flammable: true },
+    17: { id: 17, name: "Yashil yung",    solid: true,  type: 'block', all: '#388e3c', flammable: true },
+    // Rudalar
+    18: { id: 18, name: "Kumush rudasi",  solid: true,  type: 'block', all: '#757575', ore: '#e0e0e0' },
+    19: { id: 19, name: "Oltin rudasi",   solid: true,  type: 'block', all: '#757575', ore: '#ffd700' },
+    20: { id: 20, name: "Olmos rudasi",   solid: true,  type: 'block', all: '#757575', ore: '#00e5ff' },
+    // Kaktus
+    21: { id: 21, name: "Kaktus",         solid: true,  type: 'block', all: '#43a047', pattern: 'cactus', flammable: true },
+    // Suyuqliklar
+    22: { id: 22, name: "Suv",            solid: false, type: 'liquid', all: '#1e88e5', transparent: true },
+    23: { id: 23, name: "Lava",           solid: false, type: 'liquid', all: '#ff5722' },
+    // Maxsus bloklar va buyumlar
+    24: { id: 24, name: "Dinamit (TNT)",  solid: true,  type: 'block', top: '#d32f2f', side: '#d32f2f', bottom: '#d32f2f', pattern: 'tnt', flammable: true },
+    25: { id: 25, name: "Olov",           solid: false, type: 'fire',  all: '#ff9800', transparent: true },
+    26: { id: 26, name: "Gugurt",         solid: false, type: 'tool',  all: '#8d6e63', pattern: 'flint' }
+};
+
+// Tekstura atlasi (16x16 pikselli bloklar bitta katta Canvas ichida chiziladi)
+const TILE_SIZE = 16;
+const ATLAS_COLS = 16;
+const ATLAS_ROWS = 16;
+const atlasCanvas = document.createElement('canvas');
+atlasCanvas.width = TILE_SIZE * ATLAS_COLS;
+atlasCanvas.height = TILE_SIZE * ATLAS_ROWS;
+const atlasCtx = atlasCanvas.getContext('2d');
+
+const itemIcons = {}; // UI (sumka va hotbar) uchun base64 rasmlar
+const blockFaceUVs = {}; // Har bir blokning yuqori, yon, pastki yuzalari uchun atlas indekslari
+
+// Rangni biroz o'zgartirish (piksel shovqini uchun)
+function shadeColor(hex, percent) {
+    let num = parseInt(hex.replace("#", ""), 16),
+        amt = Math.round(2.55 * percent),
+        R = (num >> 16) + amt,
+        G = (num >> 8 & 0x00FF) + amt,
+        B = (num & 0x0000FF) + amt;
+    return "#" + (0x1000000 + (R < 255 ? R < 1 ? 0 : R : 255) * 0x10000 +
+        (G < 255 ? G < 1 ? 0 : G : 255) * 0x100 +
+        (B < 255 ? B < 1 ? 0 : B : 255)).toString(16).slice(1);
+}
+
+// Bitta 16x16 plitkani chizish funksiyasi
+function drawTile(index, baseColor, options = {}) {
+    const col = index % ATLAS_COLS;
+    const row = Math.floor(index / ATLAS_COLS);
+    const x0 = col * TILE_SIZE;
+    const y0 = row * TILE_SIZE;
+
+    // Pseudo-tasodifiy piksel shovqini
+    for (let y = 0; y < TILE_SIZE; y++) {
+        for (let x = 0; x < TILE_SIZE; x++) {
+            const noise = ((Math.sin(x * 12.9898 + y * 78.233 + index) * 43758.5453) % 1);
+            const shade = (noise - 0.5) * 18;
+            atlasCtx.fillStyle = shadeColor(baseColor, shade);
+            atlasCtx.fillRect(x0 + x, y0 + y, 1, 1);
+        }
+    }
+
+    // O't blokining yon tomoni (tepasida yashil o't qatlami)
+    if (options.sideTop) {
+        for (let x = 0; x < TILE_SIZE; x++) {
+            const h = 3 + (x % 3 === 0 ? 1 : 0);
+            for (let y = 0; y < h; y++) {
+                atlasCtx.fillStyle = shadeColor(options.sideTop, ((x + y) % 2) * 10 - 5);
+                atlasCtx.fillRect(x0 + x, y0 + y, 1, 1);
+            }
+        }
+    }
+
+    // Rudalar (kumush, oltin, olmos dog'lari)
+    if (options.ore) {
+        atlasCtx.fillStyle = options.ore;
+        const spots = [[3,3],[4,3],[3,4], [10,4],[11,5], [5,10],[6,10],[5,11], [11,11],[12,11],[11,12]];
+        spots.forEach(([sx, sy]) => atlasCtx.fillRect(x0 + sx, y0 + sy, 1, 1));
+    }
+
+    // Maxsus naqshlar
+    if (options.pattern === 'planks') {
+        atlasCtx.fillStyle = shadeColor(baseColor, -25);
+        atlasCtx.fillRect(x0, y0 + 4, 16, 1);
+        atlasCtx.fillRect(x0, y0 + 11, 16, 1);
+        atlasCtx.fillRect(x0 + 8, y0, 1, 4);
+        atlasCtx.fillRect(x0 + 3, y0 + 5, 1, 6);
+    } else if (options.pattern === 'brick') {
+        atlasCtx.fillStyle = '#d7ccc8';
+        atlasCtx.fillRect(x0, y0 + 3, 16, 1);
+        atlasCtx.fillRect(x0, y0 + 7, 16, 1);
+        atlasCtx.fillRect(x0, y0 + 11, 16, 1);
+        atlasCtx.fillRect(x0, y0 + 15, 16, 1);
+        atlasCtx.fillRect(x0 + 4, y0, 1, 3);
+        atlasCtx.fillRect(x0 + 12, y0 + 4, 1, 3);
+        atlasCtx.fillRect(x0 + 6, y0 + 8, 1, 3);
+    } else if (options.pattern === 'glass') {
+        atlasCtx.fillStyle = 'rgba(20, 40, 60, 0.75)';
+        atlasCtx.fillRect(x0 + 1, y0 + 1, 14, 14);
+        atlasCtx.fillStyle = '#ffffff';
+        atlasCtx.fillRect(x0 + 3, y0 + 3, 2, 2);
+        atlasCtx.fillRect(x0 + 5, y0 + 5, 1, 1);
+    } else if (options.pattern === 'tnt') {
+        atlasCtx.fillStyle = '#ffffff';
+        atlasCtx.fillRect(x0, y0 + 5, 16, 6);
+        atlasCtx.fillStyle = '#111111';
+        // "TNT" yozuvi
+        atlasCtx.fillRect(x0 + 2, y0 + 6, 3, 1); atlasCtx.fillRect(x0 + 3, y0 + 6, 1, 4);
+        atlasCtx.fillRect(x0 + 6, y0 + 6, 1, 4); atlasCtx.fillRect(x0 + 7, y0 + 7, 1, 1); atlasCtx.fillRect(x0 + 8, y0 + 6, 1, 4);
+        atlasCtx.fillRect(x0 + 10, y0 + 6, 3, 1); atlasCtx.fillRect(x0 + 11, y0 + 6, 1, 4);
+    } else if (options.pattern === 'cactus') {
+        atlasCtx.fillStyle = '#1b5e20';
+        for (let y = 1; y < 15; y += 3) {
+            atlasCtx.fillRect(x0 + 3, y0 + y, 1, 2);
+            atlasCtx.fillRect(x0 + 12, y0 + y + 1, 1, 2);
+        }
+    } else if (options.pattern === 'flint') {
+        // Gugurt cho'pi ko'rinishi
+        atlasCtx.fillStyle = '#263238';
+        atlasCtx.fillRect(x0, y0, 16, 16);
+        atlasCtx.fillStyle = '#d7ccc8';
+        for (let i = 3; i < 12; i++) atlasCtx.fillRect(x0 + i, y0 + (15 - i), 2, 2);
+        atlasCtx.fillStyle = '#f44336';
+        atlasCtx.fillRect(x0 + 11, y0 + 2, 3, 3);
+    }
+
+    // UI ikonka sifatida saqlab olish
+    const iconCvs = document.createElement('canvas');
+    iconCvs.width = 16; iconCvs.height = 16;
+    iconCvs.getContext('2d').drawImage(atlasCanvas, x0, y0, 16, 16, 0, 0, 16, 16);
+    return iconCvs.toDataURL();
+}
+
+// Barcha bloklar teksturasini generatsiya qilish
+function initTextures() {
+    let tileIdx = 0;
+    for (const id in ITEMS) {
+        const item = ITEMS[id];
+        if (item.all) {
+            const icon = drawTile(tileIdx, item.all, item);
+            blockFaceUVs[id] = { top: tileIdx, side: tileIdx, bottom: tileIdx };
+            itemIcons[id] = icon;
+            tileIdx++;
+        } else {
+            const topIdx = tileIdx++;
+            drawTile(topIdx, item.top, item);
+            const sideIdx = tileIdx++;
+            const sideIcon = drawTile(sideIdx, item.side, item);
+            const botIdx = tileIdx++;
+            drawTile(botIdx, item.bottom || item.side, item);
+            blockFaceUVs[id] = { top: topIdx, side: sideIdx, bottom: botIdx };
+            itemIcons[id] = sideIcon;
+        }
+    }
+}
+initTextures();
+
+const atlasTexture = new THREE.CanvasTexture(atlasCanvas);
+atlasTexture.magFilter = THREE.NearestFilter;
+atlasTexture.minFilter = THREE.NearestFilter;
+
+/* ============================================================================
+   2. PERLIN / SIMPLEX NOISE (YER RELYEFI UCHUN)
+   ============================================================================ */
+class SimpleNoise {
+    constructor(seed = 12345) {
+        this.p = new Uint8Array(512);
+        let perm = new Uint8Array(256);
+        for (let i = 0; i < 256; i++) perm[i] = i;
+        for (let i = 255; i > 0; i--) {
+            seed = (seed * 16807) % 2147483647;
+            const j = seed % (i + 1);
+            [perm[i], perm[j]] = [perm[j], perm[i]];
+        }
+        for (let i = 0; i < 512; i++) this.p[i] = perm[i & 255];
+    }
+    fade(t) { return t * t * t * (t * (t * 6 - 15) + 10); }
+    lerp(t, a, b) { return a + t * (b - a); }
+    grad(hash, x, y) {
+        const h = hash & 3;
+        const u = h < 2 ? x : y;
+        const v = h < 2 ? y : x;
+        return ((h & 1) === 0 ? u : -u) + ((h & 2) === 0 ? v : -v);
+    }
+    noise2D(x, y) {
+        const X = Math.floor(x) & 255;
+        const Y = Math.floor(y) & 255;
+        x -= Math.floor(x);
+        y -= Math.floor(y);
+        const u = this.fade(x);
+        const v = this.fade(y);
+        const A = this.p[X] + Y, B = this.p[X + 1] + Y;
+        return this.lerp(v,
+            this.lerp(u, this.grad(this.p[A], x, y), this.grad(this.p[B], x - 1, y)),
+            this.lerp(u, this.grad(this.p[A + 1], x, y - 1), this.grad(this.p[B + 1], x - 1, y - 1))
+        );
+    }
+}
+let noiseGen = new SimpleNoise(Math.floor(Math.random() * 100000));
+
+/* ============================================================================
+   3. THREE.JS SAHNA, YORUG'LIK VA O'YIN HOLATI
+   ============================================================================ */
+const CHUNK_SIZE = 16;
+const WORLD_HEIGHT = 48;
+const RENDER_DISTANCE = 3; // Har tomonga 3 chunk (jami 7x7 chunk = 112x112 blok)
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 250);
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('game-canvas'), antialias: false });
+renderer.setSize(window.innerWidth, window.innerHeight);
+
+// Yorug'liklar (Kun/Tun almashinuvi uchun)
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+scene.add(ambientLight);
+const dirLight = new THREE.DirectionalLight(0xffffff, 0.75);
+dirLight.position.set(50, 100, 50);
+scene.add(dirLight);
+scene.fog = new THREE.Fog(0x87ceeb, 35, 95);
+
+// Chunklar uchun materiallar (qattiq va shaffof bloklar alohida)
+const solidMaterial = new THREE.MeshLambertMaterial({ map: atlasTexture });
+const transMaterial = new THREE.MeshLambertMaterial({ map: atlasTexture, transparent: true, opacity: 0.78, side: THREE.DoubleSide });
+
+// Qaralayotgan blok ramkasi (Wireframe)
+const highlightBox = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(1.01, 1.01, 1.01)),
+    new THREE.LineBasicMaterial({ color: 0x000000, linewidth: 2 })
+);
+highlightBox.visible = false;
+scene.add(highlightBox);
+
+// O'yin ma'lumotlari
+let gameState = 'menu'; // 'menu', 'playing', 'paused', 'inventory'
+let worldType = 'normal';
+let worldSeed = 12345;
+const chunks = new Map();       // "cx,cz" -> Uint8Array(CHUNK_SIZE * WORLD_HEIGHT * CHUNK_SIZE)
+const chunkMeshes = new Map();  // "cx,cz" -> { solid: Mesh, trans: Mesh }
+const modifiedBlocks = new Map(); // Saqlash uchun o'zgartirilgan bloklar ("x,y,z" -> id)
+
+// Dinamik jarayonlar (Suyuqlik, Olov, Dinamit, Zarrachalar)
+const activeLiquids = new Set(); // "x,y,z"
+const activeFires = new Set();   // "x,y,z"
+const activeTNTs = [];           // { x, y, z, timer, mesh }
+const particles = [];            // { mesh, vx, vy, vz, life }
+
+// O'yinchi parametrlari
+const player = {
+    pos: new THREE.Vector3(8, 30, 8),
+    vel: new THREE.Vector3(0, 0, 0),
+    yaw: 0,
+    pitch: 0,
+    height: 1.7,
+    radius: 0.3,
+    onGround: false,
+    flying: false,
+    lastSpaceTime: 0
+};
+
+// Hotbar (9 ta katakcha)
+const hotbarItems = [1, 2, 3, 6, 8, 22, 23, 24, 26]; // Boshlang'ich bloklar + Suv, Lava, TNT, Gugurt
+let selectedSlot = 0;
+
+/* ============================================================================
+   4. BLOKLAR BILAN ISHLASH VA CHUNK GENERATSIYASI
+   ============================================================================ */
+function getChunkKey(cx, cz) { return `${cx},${cz}`; }
+
+function getBlock(x, y, z) {
+    x = Math.floor(x); y = Math.floor(y); z = Math.floor(z);
+    if (y < 0 || y >= WORLD_HEIGHT) return 0;
+    const cx = Math.floor(x / CHUNK_SIZE);
+    const cz = Math.floor(z / CHUNK_SIZE);
+    const chunk = chunks.get(getChunkKey(cx, cz));
+    if (!chunk) return 0;
+    const lx = ((x % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
+    const lz = ((z % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
+    return chunk[y * CHUNK_SIZE * CHUNK_SIZE + lz * CHUNK_SIZE + lx];
+}
+
+function setBlock(x, y, z, id, recordMod = true, rebuild = true) {
+    x = Math.floor(x); y = Math.floor(y); z = Math.floor(z);
+    if (y < 0 || y >= WORLD_HEIGHT) return;
+    const cx = Math.floor(x / CHUNK_SIZE);
+    const cz = Math.floor(z / CHUNK_SIZE);
+    const key = getChunkKey(cx, cz);
+    const chunk = chunks.get(key);
+    if (!chunk) return;
+
+    const lx = ((x % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
+    const lz = ((z % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
+    chunk[y * CHUNK_SIZE * CHUNK_SIZE + lz * CHUNK_SIZE + lx] = id;
+
+    if (recordMod) modifiedBlocks.set(`${x},${y},${z}`, id);
+
+    // Dinamik tekshiruvlar
+    const posStr = `${x},${y},${z}`;
+    if (id === 22 || id === 23) activeLiquids.add(posStr);
+    if (id === 25) activeFires.add(posStr);
+    // Qo'shni suyuqlik va olovlarni uyg'otish
+    [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]].forEach(([dx,dy,dz]) => {
+        const nid = getBlock(x+dx, y+dy, z+dz);
+        if (nid === 22 || nid === 23) activeLiquids.add(`${x+dx},${y+dy},${z+dz}`);
+        if (nid === 25) activeFires.add(`${x+dx},${y+dy},${z+dz}`);
+    });
+
+    if (rebuild) {
+        buildChunkMesh(cx, cz);
+        if (lx === 0) buildChunkMesh(cx - 1, cz);
+        if (lx === CHUNK_SIZE - 1) buildChunkMesh(cx + 1, cz);
+        if (lz === 0) buildChunkMesh(cx, cz - 1);
+        if (lz === CHUNK_SIZE - 1) buildChunkMesh(cx, cz + 1);
+    }
+}
+
+// Chunk relyefini Perlin noise orqali yaratish
+function generateChunkData(cx, cz) {
+    const data = new Uint8Array(CHUNK_SIZE * WORLD_HEIGHT * CHUNK_SIZE);
+    const setLocal = (lx, y, lz, id) => {
+        if (y >= 0 && y < WORLD_HEIGHT) data[y * CHUNK_SIZE * CHUNK_SIZE + lz * CHUNK_SIZE + lx] = id;
+    };
+
+    const waterLevel = 14;
+
+    for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+        for (let lz = 0; lz < CHUNK_SIZE; lz++) {
+            const wx = cx * CHUNK_SIZE + lx;
+            const wz = cz * CHUNK_SIZE + lz;
+
+            if (worldType === 'flat') {
+                for (let y = 0; y < 8; y++) setLocal(lx, y, lz, y === 7 ? 1 : (y > 4 ? 2 : 3));
+                continue;
+            }
+
+            if (worldType === 'sky') {
+                // Osmon orollari
+                const n = noiseGen.noise2D(wx * 0.04, wz * 0.04);
+                if (n > 0.25) {
+                    const thickness = Math.floor((n - 0.25) * 18);
+                    const topY = 22 + Math.floor(noiseGen.noise2D(wx * 0.08, wz * 0.08) * 3);
+                    for (let y = topY - thickness; y <= topY; y++) {
+                        setLocal(lx, y, lz, y === topY ? 1 : (y > topY - 3 ? 2 : 3));
+                    }
+                    if (lx > 2 && lx < 13 && lz > 2 && lz < 13 && Math.sin(wx * 31 + wz * 17) > 0.96) {
+                        placeTreeInArray(data, lx, topY + 1, lz, 'normal');
+                    }
+                }
+                continue;
+            }
+
+            // Oddiy, Cho'l, Qorli, Olovli dunyolar uchun balandlik
+            const scale = worldType === 'desert' ? 0.025 : 0.035;
+            const n1 = noiseGen.noise2D(wx * scale, wz * scale);
+            const n2 = noiseGen.noise2D(wx * 0.08, wz * 0.08) * 0.3;
+            let height = Math.floor(16 + (n1 + n2) * 10);
+            height = Math.max(4, Math.min(WORLD_HEIGHT - 8, height));
+
+            for (let y = 0; y <= height; y++) {
+                if (y === 0) {
+                    setLocal(lx, y, lz, 12); // Eng pastki qatlam - Obsidian
+                } else if (y < height - 3) {
+                    // Tosh qatlami va rudalar
+                    let block = (worldType === 'lava') ? 12 : 3;
+                    const oreRand = Math.abs(Math.sin(wx * 12.98 + y * 78.23 + wz * 45.16));
+                    if (y < 14 && oreRand > 0.975) block = 18; // Kumush
+                    if (y < 10 && oreRand > 0.985) block = 19; // Oltin
+                    if (y < 6  && oreRand > 0.992) block = 20; // Olmos
+                    setLocal(lx, y, lz, block);
+                } else if (y < height) {
+                    if (worldType === 'desert') setLocal(lx, y, lz, 4);
+                    else if (worldType === 'lava') setLocal(lx, y, lz, 3);
+                    else setLocal(lx, y, lz, 2);
+                } else {
+                    // Yuqori qatlam
+                    if (worldType === 'normal') setLocal(lx, y, lz, y < waterLevel ? 4 : 1);
+                    else if (worldType === 'desert') setLocal(lx, y, lz, 4);
+                    else if (worldType === 'snow') setLocal(lx, y, lz, 10);
+                    else if (worldType === 'lava') setLocal(lx, y, lz, 3);
+                }
+            }
+
+            // Ko'llar (Suv, Muz yoki Lava)
+            if (height < waterLevel) {
+                for (let y = height + 1; y <= waterLevel; y++) {
+                    if (worldType === 'normal') setLocal(lx, y, lz, 22);
+                    else if (worldType === 'snow') setLocal(lx, y, lz, y === waterLevel ? 11 : 22);
+                    else if (worldType === 'lava') setLocal(lx, y, lz, 23);
+                }
+            } else {
+                // Daraxt va kaktuslar
+                const treeChance = Math.sin(wx * 19.3 + wz * 47.1);
+                if (lx > 2 && lx < 13 && lz > 2 && lz < 13 && treeChance > 0.965) {
+                    if (worldType === 'normal') placeTreeInArray(data, lx, height + 1, lz, 'normal');
+                    else if (worldType === 'snow') placeTreeInArray(data, lx, height + 1, lz, 'snow');
+                    else if (worldType === 'desert') {
+                        for (let h = 0; h < 3; h++) setLocal(lx, height + 1 + h, lz, 21);
+                    }
+                }
+            }
+        }
+    }
+
+    chunks.set(getChunkKey(cx, cz), data);
+
+    // Oldin saqlangan o'zgarishlarni qo'llash
+    for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+        for (let lz = 0; lz < CHUNK_SIZE; lz++) {
+            const wx = cx * CHUNK_SIZE + lx;
+            const wz = cz * CHUNK_SIZE + lz;
+            for (let y = 0; y < WORLD_HEIGHT; y++) {
+                const mod = modifiedBlocks.get(`${wx},${y},${wz}`);
+                if (mod !== undefined) {
+                    data[y * CHUNK_SIZE * CHUNK_SIZE + lz * CHUNK_SIZE + lx] = mod;
+                }
+            }
+        }
+    }
+}
+
+function placeTreeInArray(data, lx, y0, lz, type) {
+    const set = (x, y, z, id) => {
+        if (x >= 0 && x < CHUNK_SIZE && z >= 0 && z < CHUNK_SIZE && y >= 0 && y < WORLD_HEIGHT) {
+            data[y * CHUNK_SIZE * CHUNK_SIZE + z * CHUNK_SIZE + x] = id;
+        }
+    };
+    const trunkH = 4;
+    for (let y = 0; y < trunkH; y++) set(lx, y0 + y, lz, 5);
+    const leafId = type === 'snow' ? 10 : 7;
+    for (let dy = trunkH - 1; dy <= trunkH + 1; dy++) {
+        const r = dy === trunkH + 1 ? 1 : 2;
+        for (let dx = -r; dx <= r; dx++) {
+            for (let dz = -r; dz <= r; dz++) {
+                if (Math.abs(dx) === r && Math.abs(dz) === r && dy === trunkH + 1) continue;
+                if (dx === 0 && dz === 0 && dy < trunkH) continue;
+                set(lx + dx, y0 + dy, lz + dz, leafId);
+            }
+        }
+    }
+}
+
+/* ============================================================================
+   5. FACE CULLING VA CHUNK MESH YARATISH (YUQORI TEZLIK UCHUN)
+   ============================================================================ */
+const FACES = [
+    { dir: [ 1,  0,  0], corners: [[1,0,1],[1,0,0],[1,1,0],[1,1,1]], faceType: 'side',   shade: 0.85 },
+    { dir: [-1,  0,  0], corners: [[0,0,0],[0,0,1],[0,1,1],[0,1,0]], faceType: 'side',   shade: 0.85 },
+    { dir: [ 0,  1,  0], corners: [[0,1,1],[1,1,1],[1,1,0],[0,1,0]], faceType: 'top',    shade: 1.0  },
+    { dir: [ 0, -1,  0], corners: [[0,0,0],[1,0,0],[1,0,1],[0,0,1]], faceType: 'bottom', shade: 0.6  },
+    { dir: [ 0,  0,  1], corners: [[0,0,1],[1,0,1],[1,1,1],[0,1,1]], faceType: 'side',   shade: 0.92 },
+    { dir: [ 0,  0, -1], corners: [[1,0,0],[0,0,0],[0,1,0],[1,1,0]], faceType: 'side',   shade: 0.92 },
+];
+
+function buildChunkMesh(cx, cz) {
+    const key = getChunkKey(cx, cz);
+    if (!chunks.has(key)) return;
+
+    // Eski meshni o'chirish
+    const old = chunkMeshes.get(key);
+    if (old) {
+        if (old.solid) { scene.remove(old.solid); old.solid.geometry.dispose(); }
+        if (old.trans) { scene.remove(old.trans); old.trans.geometry.dispose(); }
+    }
+
+    const solidGeo = { pos: [], norm: [], uv: [], col: [], idx: [] };
+    const transGeo = { pos: [], norm: [], uv: [], col: [], idx: [] };
+
+    for (let y = 0; y < WORLD_HEIGHT; y++) {
+        for (let lz = 0; lz < CHUNK_SIZE; lz++) {
+            for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+                const wx = cx * CHUNK_SIZE + lx;
+                const wz = cz * CHUNK_SIZE + lz;
+                const id = getBlock(wx, y, wz);
+                if (id === 0) continue;
+
+                const item = ITEMS[id];
+                const isTrans = !!item.transparent;
+                const target = isTrans ? transGeo : solidGeo;
+
+                for (const f of FACES) {
+                    const nid = getBlock(wx + f.dir[0], y + f.dir[1], wz + f.dir[2]);
+                    const nItem = ITEMS[nid];
+
+                    // Face culling: Agar qo'shni blok qattiq va shaffof bo'lmasa, bu yuzani chizmaymiz!
+                    if (nid !== 0) {
+                        if (!nItem.transparent) continue;
+                        if (isTrans && nid === id) continue; // Bir xil shaffof bloklar (masalan suv-suv) orasini chizmaslik
+                    }
+
+                    const ndx = target.pos.length / 3;
+                    const tileIdx = blockFaceUVs[id][f.faceType];
+                    const u0 = (tileIdx % ATLAS_COLS) / ATLAS_COLS;
+                    const v0 = 1 - (Math.floor(tileIdx / ATLAS_COLS) + 1) / ATLAS_ROWS;
+                    const u1 = u0 + 1 / ATLAS_COLS;
+                    const v1 = v0 + 1 / ATLAS_ROWS;
+
+                    const uvs = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+
+                    for (let i = 0; i < 4; i++) {
+                        target.pos.push(wx + f.corners[i][0], y + f.corners[i][1], wz + f.corners[i][2]);
+                        target.norm.push(f.dir[0], f.dir[1], f.dir[2]);
+                        target.uv.push(uvs[i][0], uvs[i][1]);
+                        target.col.push(f.shade, f.shade, f.shade);
+                    }
+                    target.idx.push(ndx, ndx + 1, ndx + 2, ndx, ndx + 2, ndx + 3);
+                }
+            }
+        }
+    }
+
+    const createMesh = (g, mat) => {
+        if (g.pos.length === 0) return null;
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(g.pos, 3));
+        geo.setAttribute('normal', new THREE.Float32BufferAttribute(g.norm, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(g.uv, 2));
+        geo.setAttribute('color', new THREE.Float32BufferAttribute(g.col, 3));
+        geo.setIndex(g.idx);
+        mat.vertexColors = true;
+        const mesh = new THREE.Mesh(geo, mat);
+        scene.add(mesh);
+        return mesh;
+    };
+
+    chunkMeshes.set(key, {
+        solid: createMesh(solidGeo, solidMaterial),
+        trans: createMesh(transGeo, transMaterial)
+    });
+}
+
+// O'yinchi atrofidagi chunklarni dinamik yuklash
+function updateChunksAroundPlayer() {
+    const pcx = Math.floor(player.pos.x / CHUNK_SIZE);
+    const pcz = Math.floor(player.pos.z / CHUNK_SIZE);
+    const needed = new Set();
+
+    for (let dx = -RENDER_DISTANCE; dx <= RENDER_DISTANCE; dx++) {
+        for (let dz = -RENDER_DISTANCE; dz <= RENDER_DISTANCE; dz++) {
+            const cx = pcx + dx;
+            const cz = pcz + dz;
+            const key = getChunkKey(cx, cz);
+            needed.add(key);
+            if (!chunks.has(key)) {
+                generateChunkData(cx, cz);
+                buildChunkMesh(cx, cz);
+                // Qo'shni chunklar chegarasini yangilash
+                buildChunkMesh(cx - 1, cz); buildChunkMesh(cx + 1, cz);
+                buildChunkMesh(cx, cz - 1); buildChunkMesh(cx, cz + 1);
+            }
+        }
+    }
+
+    // Uzoqlashgan chunklarni xotiradan bo'shatish
+    for (const [key, meshObj] of chunkMeshes.entries()) {
+        if (!needed.has(key)) {
+            if (meshObj.solid) { scene.remove(meshObj.solid); meshObj.solid.geometry.dispose(); }
+            if (meshObj.trans) { scene.remove(meshObj.trans); meshObj.trans.geometry.dispose(); }
+            chunkMeshes.delete(key);
+            chunks.delete(key);
+        }
+    }
+}
+
+/* ============================================================================
+   6. MAXSUS MEXANIKALAR (SUV/LAVA OQISHI, OLOV, DINAMIT PORTLASHI)
+   ============================================================================ */
+
+// Dinamitni faollashtirish (3 soniya miltillab turib portlaydi)
+function igniteTNT(x, y, z) {
+    x = Math.floor(x); y = Math.floor(y); z = Math.floor(z);
+    if (getBlock(x, y, z) !== 24) return;
+    setBlock(x, y, z, 0); // Oddiy blokdan olib tashlaymiz
+
+    const geo = new THREE.BoxGeometry(1.02, 1.02, 1.02);
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x + 0.5, y + 0.5, z + 0.5);
+    scene.add(mesh);
+
+    activeTNTs.push({ x, y, z, timer: 3.0, mesh });
+}
+
+let screenShake = 0;
+
+function explodeTNT(cx, cy, cz) {
+    const radius = 4;
+    screenShake = 0.6; // Ekran silkinishi
+
+    // Zarrachalar (particles) yaratish
+    for (let i = 0; i < 45; i++) {
+        const pGeo = new THREE.BoxGeometry(0.25, 0.25, 0.25);
+        const pMat = new THREE.MeshBasicMaterial({ color: Math.random() > 0.5 ? 0xff5722 : 0xffeb3b });
+        const pMesh = new THREE.Mesh(pGeo, pMat);
+        pMesh.position.set(cx + 0.5, cy + 0.5, cz + 0.5);
+        scene.add(pMesh);
+        particles.push({
+            mesh: pMesh,
+            vx: (Math.random() - 0.5) * 14,
+            vy: Math.random() * 10 + 3,
+            vz: (Math.random() - 0.5) * 14,
+            life: 1.0 + Math.random() * 0.5
+        });
+    }
+
+    const chunksToUpdate = new Set();
+    for (let dx = -radius; dx <= radius; dx++) {
+        for (let dy = -radius; dy <= radius; dy++) {
+            for (let dz = -radius; dz <= radius; dz++) {
+                if (dx*dx + dy*dy + dz*dz <= radius*radius) {
+                    const bx = cx + dx, by = cy + dy, bz = cz + dz;
+                    if (by <= 0) continue; // Eng pastki qatlam buzilmaydi
+                    const bid = getBlock(bx, by, bz);
+                    if (bid === 24) {
+                        // Yaqindagi dinamitlarni ham zanjirli portlatish!
+                        igniteTNT(bx, by, bz);
+                    } else if (bid !== 0 && bid !== 12) { // Obsidian portlamaydi
+                        setBlock(bx, by, bz, 0, true, false);
+                        chunksToUpdate.add(getChunkKey(Math.floor(bx / CHUNK_SIZE), Math.floor(bz / CHUNK_SIZE)));
+                    }
+                }
+            }
+        }
+    }
+    chunksToUpdate.forEach(k => {
+        const [ux, uz] = k.split(',').map(Number);
+        buildChunkMesh(ux, uz);
+    });
+}
+
+// Suyuqliklar (Suv va Lava) hamda Olov tarqalishi (har 0.4 soniyada bir marta)
+let simTimer = 0;
+function updateWorldSimulation(dt) {
+    // 1. Dinamitlar taymeri
+    for (let i = activeTNTs.length - 1; i >= 0; i--) {
+        const tnt = activeTNTs[i];
+        tnt.timer -= dt;
+        // Miltillash effekti (oq va qizil)
+        const flash = Math.floor(tnt.timer * 8) % 2 === 0;
+        tnt.mesh.material.color.setHex(flash ? 0xffffff : 0xd32f2f);
+        tnt.mesh.scale.setScalar(flash ? 1.08 : 1.0);
+
+        if (tnt.timer <= 0) {
+            scene.remove(tnt.mesh);
+            tnt.mesh.geometry.dispose();
+            activeTNTs.splice(i, 1);
+            explodeTNT(tnt.x, tnt.y, tnt.z);
+        }
+    }
+
+    // 2. Zarrachalar harakati
+    for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life -= dt;
+        p.vy -= 22 * dt;
+        p.mesh.position.x += p.vx * dt;
+        p.mesh.position.y += p.vy * dt;
+        p.mesh.position.z += p.vz * dt;
+        p.mesh.scale.setScalar(Math.max(0.01, p.life));
+        if (p.life <= 0) {
+            scene.remove(p.mesh);
+            p.mesh.geometry.dispose();
+            particles.splice(i, 1);
+        }
+    }
+
+    // 3. Suyuqlik va olov simulyatsiyasi
+    simTimer += dt;
+    if (simTimer < 0.45) return;
+    simTimer = 0;
+
+    // Suyuqlik oqishi va Suv + Lava to'qnashuvi
+    const currentLiquids = Array.from(activeLiquids);
+    activeLiquids.clear();
+    let processed = 0;
+
+    for (const posStr of currentLiquids) {
+        if (processed++ > 120) { activeLiquids.add(posStr); continue; } // FPS tushmasligi uchun limit
+        const [x, y, z] = posStr.split(',').map(Number);
+        const id = getBlock(x, y, z);
+        if (id !== 22 && id !== 23) continue;
+
+        const opposite = id === 22 ? 23 : 22;
+
+        // Pastga oqish ustuvor
+        const below = getBlock(x, y - 1, z);
+        if (below === 0) {
+            setBlock(x, y - 1, z, id);
+            continue;
+        } else if (below === opposite) {
+            setBlock(x, y - 1, z, 12); // Obsidian hosil bo'ladi!
+            continue;
+        }
+
+        // Yon tomonlarga oqish (faqat o'yinchiga yaqin joyda cheksiz toshib ketmasligi uchun)
+        if (Math.hypot(x - player.pos.x, z - player.pos.z) < 28) {
+            [[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx, dz]) => {
+                const nid = getBlock(x + dx, y, z + dz);
+                if (nid === opposite) {
+                    setBlock(x + dx, y, z + dz, 12); // Obsidian
+                } else if (nid === 0 && Math.random() < 0.35) {
+                    setBlock(x + dx, y, z + dz, id);
+                }
+            });
+        }
+    }
+
+    // Olov tarqalishi
+    const currentFires = Array.from(activeFires);
+    activeFires.clear();
+    for (const posStr of currentFires) {
+        const [x, y, z] = posStr.split(',').map(Number);
+        if (getBlock(x, y, z) !== 25) continue;
+
+        let spread = false;
+        [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]].forEach(([dx,dy,dz]) => {
+            const nid = getBlock(x+dx, y+dy, z+dz);
+            if (nid === 24) {
+                igniteTNT(x+dx, y+dy, z+dz); // Dinamitga tegsa portlaydi
+            } else if (nid && ITEMS[nid].flammable && Math.random() < 0.25) {
+                setBlock(x+dx, y+dy, z+dz, 25); // Yonuvchan blokni olovga aylantiradi
+                spread = true;
+            }
+        });
+
+        if (Math.random() < 0.25 && !spread) {
+            setBlock(x, y, z, 0); // Olov o'chadi
+        } else {
+            activeFires.add(posStr);
+        }
+    }
+}
+
+/* ============================================================================
+   7. RAYCASTING (QARALAYOTGAN BLOKNI ANIQLASH) VA BLOK QO'YISH/BUZISH
+   ============================================================================ */
+let targetBlock = null; // { x, y, z, nx, ny, nz }
+
+function updateRaycast() {
+    const dir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(player.pitch, player.yaw, 0, 'YXZ'));
+    const origin = camera.position.clone();
+    const step = 0.05;
+    const maxDist = 5.5;
+
+    let prevX = Math.floor(origin.x);
+    let prevY = Math.floor(origin.y);
+    let prevZ = Math.floor(origin.z);
+
+    targetBlock = null;
+    for (let d = 0; d <= maxDist; d += step) {
+        const p = origin.clone().addScaledVector(dir, d);
+        const bx = Math.floor(p.x);
+        const by = Math.floor(p.y);
+        const bz = Math.floor(p.z);
+
+        const bid = getBlock(bx, by, bz);
+        if (bid !== 0 && bid !== 22 && bid !== 23) { // Suyuqliklardan o'tib nishonga oladi
+            targetBlock = {
+                x: bx, y: by, z: bz,
+                nx: prevX - bx, ny: prevY - by, nz: prevZ - bz
+            };
+            break;
+        }
+        prevX = bx; prevY = by; prevZ = bz;
+    }
+
+    if (targetBlock) {
+        highlightBox.visible = true;
+        highlightBox.position.set(targetBlock.x + 0.5, targetBlock.y + 0.5, targetBlock.z + 0.5);
+    } else {
+        highlightBox.visible = false;
+    }
+}
+
+// Sichqoncha tugmalari (Chap - buzish, O'ng - qo'yish)
+window.addEventListener('mousedown', (e) => {
+    if (gameState !== 'playing' || !targetBlock) return;
+
+    if (e.button === 0) {
+        // Chap tugma: Blokni buzish
+        setBlock(targetBlock.x, targetBlock.y, targetBlock.z, 0);
+    } else if (e.button === 2) {
+        // O'ng tugma: Tanlangan blok/buyumni ishlatish
+        const heldId = hotbarItems[selectedSlot];
+        const targetId = getBlock(targetBlock.x, targetBlock.y, targetBlock.z);
+
+        // Gugurt bilan bosilsa
+        if (heldId === 26) {
+            if (targetId === 24) {
+                igniteTNT(targetBlock.x, targetBlock.y, targetBlock.z);
+            } else {
+                const px = targetBlock.x + targetBlock.nx;
+                const py = targetBlock.y + targetBlock.ny;
+                const pz = targetBlock.z + targetBlock.nz;
+                if (getBlock(px, py, pz) === 0) setBlock(px, py, pz, 25); // Olov yoqish
+            }
+            return;
+        }
+
+        // Yangi blok qo'yish
+        const px = targetBlock.x + targetBlock.nx;
+        const py = targetBlock.y + targetBlock.ny;
+        const pz = targetBlock.z + targetBlock.nz;
+
+        // O'yinchining o'z tanasiga blok qo'yib yubormaslik
+        const pBoxMin = new THREE.Vector3(player.pos.x - player.radius, player.pos.y, player.pos.z - player.radius);
+        const pBoxMax = new THREE.Vector3(player.pos.x + player.radius, player.pos.y + player.height, player.pos.z + player.radius);
+        const overlap = (px < pBoxMax.x && px + 1 > pBoxMin.x) &&
+                        (py < pBoxMax.y && py + 1 > pBoxMin.y) &&
+                        (pz < pBoxMax.z && pz + 1 > pBoxMin.z);
+
+        if (!overlap || !ITEMS[heldId].solid) {
+            setBlock(px, py, pz, heldId);
+        }
+    }
+});
+
+/* ============================================================================
+   8. FIZIKA, HARAKAT VA BOSHQARUV (WASD, UCHISH, KOLLIZIYA)
+   ============================================================================ */
+const keys = {};
+window.addEventListener('keydown', (e) => {
+    keys[e.code] = true;
+
+    // 1-9 raqamlar bilan Hotbar tanlash
+    if (e.code.startsWith('Digit')) {
+        const num = parseInt(e.code.replace('Digit', ''));
+        if (num >= 1 && num <= 9) selectHotbarSlot(num - 1);
+    }
+
+    // E tugmasi: Sumkani ochish/yopish
+    if (e.code === 'KeyE') {
+        if (gameState === 'playing') toggleInventory(true);
+        else if (gameState === 'inventory') toggleInventory(false);
+    }
+
+    // Probel: Sakrash va 2 marta bosganda uchish rejimi
+    if (e.code === 'Space' && gameState === 'playing') {
+        const now = performance.now();
+        if (now - player.lastSpaceTime < 280) {
+            player.flying = !player.flying;
+            player.vel.y = 0;
+            document.getElementById('hud-mode').textContent = player.flying ? "Uchish 🕊️" : "Yurish";
+        } else if (player.onGround && !player.flying) {
+            player.vel.y = 8.2;
+            player.onGround = false;
+        }
+        player.lastSpaceTime = now;
+    }
+});
+
+window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+// Sichqoncha g'ildiragi bilan Hotbar almashtirish
+window.addEventListener('wheel', (e) => {
+    if (gameState !== 'playing') return;
+    const dir = e.deltaY > 0 ? 1 : -1;
+    selectHotbarSlot((selectedSlot + dir + 9) % 9);
+});
+
+// Sichqoncha bilan atrofga qarash (Pointer Lock)
+window.addEventListener('mousemove', (e) => {
+    if (gameState !== 'playing' || document.pointerLockElement !== renderer.domElement) return;
+    player.yaw -= e.movementX * 0.0022;
+    player.pitch -= e.movementY * 0.0022;
+    player.pitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, player.pitch));
+});
+
+// Pointer Lock uzilganda Pauza menyusini ochish
+document.addEventListener('pointerlockchange', () => {
+    if (document.pointerLockElement !== renderer.domElement && gameState === 'playing') {
+        pauseGame();
+    }
+});
+
+// To'qnashuvni (Collision) tekshirish
+function checkCollision(pos) {
+    const minX = Math.floor(pos.x - player.radius);
+    const maxX = Math.floor(pos.x + player.radius);
+    const minY = Math.floor(pos.y);
+    const maxY = Math.floor(pos.y + player.height);
+    const minZ = Math.floor(pos.z - player.radius);
+    const maxZ = Math.floor(pos.z + player.radius);
+
+    for (let x = minX; x <= maxX; x++) {
+        for (let y = minY; y <= maxY; y++) {
+            for (let z = minZ; z <= maxZ; z++) {
+                const bid = getBlock(x, y, z);
+                if (bid !== 0 && ITEMS[bid].solid) return true;
+            }
+        }
+    }
+    return false;
+}
+
+function respawnPlayer() {
+    player.pos.set(8, 35, 8);
+    player.vel.set(0, 0, 0);
+    showToast("🔥 Lavaga tushdingiz! Qayta tug'ildingiz.");
+}
+
+function updatePlayerPhysics(dt) {
+    const speed = player.flying ? 11.0 : 5.5;
+    const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+    const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+
+    const move = new THREE.Vector3();
+    if (keys['KeyW']) move.add(forward);
+    if (keys['KeyS']) move.sub(forward);
+    if (keys['KeyD']) move.add(right);
+    if (keys['KeyA']) move.sub(right);
+    if (move.lengthSq() > 0) move.normalize().multiplyScalar(speed);
+
+    player.vel.x = move.x;
+    player.vel.z = move.z;
+
+    // Suv yoki lava ichidaligini tekshirish
+    const feetBlock = getBlock(player.pos.x, player.pos.y + 0.2, player.pos.z);
+    if (feetBlock === 23) {
+        respawnPlayer(); // Lavaga tushsa qayta tug'iladi!
+        return;
+    }
+    const inWater = (feetBlock === 22);
+
+    if (player.flying) {
+        player.vel.y = 0;
+        if (keys['Space']) player.vel.y = 7.5;
+        if (keys['ShiftLeft'] || keys['ShiftRight']) player.vel.y = -7.5;
+    } else if (inWater) {
+        player.vel.y -= 6.0 * dt;
+        if (keys['Space']) player.vel.y = 4.5;
+    } else {
+        player.vel.y -= 24.0 * dt; // Gravitatsiya
+    }
+
+    // X o'qi bo'yicha harakat
+    player.pos.x += player.vel.x * dt;
+    if (checkCollision(player.pos)) player.pos.x -= player.vel.x * dt;
+
+    // Z o'qi bo'yicha harakat
+    player.pos.z += player.vel.z * dt;
+    if (checkCollision(player.pos)) player.pos.z -= player.vel.z * dt;
+
+    // Y o'qi bo'yicha harakat
+    player.pos.y += player.vel.y * dt;
+    if (checkCollision(player.pos)) {
+        if (player.vel.y < 0) player.onGround = true;
+        player.pos.y -= player.vel.y * dt;
+        player.vel.y = 0;
+    } else {
+        player.onGround = false;
+    }
+
+    // Osmon orollarida pastga tushib ketsa qayta tug'ilish
+    if (player.pos.y < -10) respawnPlayer();
+
+    // Kamerani o'yinchi ko'ziga joylashtirish + ekran silkinishi
+    camera.position.set(player.pos.x, player.pos.y + 1.55, player.pos.z);
+    if (screenShake > 0) {
+        camera.position.x += (Math.random() - 0.5) * screenShake;
+        camera.position.y += (Math.random() - 0.5) * screenShake;
+        screenShake = Math.max(0, screenShake - dt * 1.5);
+    }
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = player.yaw;
+    camera.rotation.x = player.pitch;
+
+    document.getElementById('hud-pos').textContent = `${Math.floor(player.pos.x)}, ${Math.floor(player.pos.y)}, ${Math.floor(player.pos.z)}`;
+}
+
+/* ============================================================================
+   9. KUN VA TUN ALMASHINUVI
+   ============================================================================ */
+let dayTime = 0.25; // 0..1 (0.25 = tong/kun, 0.75 = tun)
+function updateDayNightCycle(dt) {
+    dayTime = (dayTime + dt * 0.005) % 1; // To'liq sutka ~3.3 daqiqa
+    const sunAngle = dayTime * Math.PI * 2;
+    const sunHeight = Math.sin(sunAngle); // -1 (tun) dan +1 (kun) gacha
+
+    const dayFactor = Math.max(0, Math.min(1, (sunHeight + 0.3) / 1.3));
+
+    // Osmon rangi (Olovli dunyoda doim qizg'ish)
+    const skyColor = new THREE.Color();
+    if (worldType === 'lava') {
+        skyColor.setRGB(0.35 + dayFactor * 0.25, 0.06, 0.04);
+    } else {
+        skyColor.setRGB(0.05 + dayFactor * 0.48, 0.07 + dayFactor * 0.73, 0.15 + dayFactor * 0.77);
+    }
+
+    scene.background = skyColor;
+    scene.fog.color.copy(skyColor);
+    ambientLight.intensity = 0.22 + dayFactor * 0.55;
+    dirLight.intensity = dayFactor * 0.8;
+    dirLight.position.set(Math.cos(sunAngle) * 60, Math.sin(sunAngle) * 80, 30);
+
+    document.getElementById('hud-time').textContent = sunHeight > 0 ? "Kun ☀️" : "Tun 🌙";
+}
+
+/* ============================================================================
+   10. UI, SUMKA (INVENTAR) VA SAQLASH (LOCALSTORAGE)
+   ============================================================================ */
+function renderHotbar() {
+    const hb = document.getElementById('hotbar');
+    hb.innerHTML = '';
+    for (let i = 0; i < 9; i++) {
+        const id = hotbarItems[i];
+        const slot = document.createElement('div');
+        slot.className = 'slot' + (i === selectedSlot ? ' active' : '');
+        slot.innerHTML = `<span class="slot-num">${i + 1}</span><img src="${itemIcons[id]}">`;
+        slot.onclick = () => selectHotbarSlot(i);
+        hb.appendChild(slot);
+    }
+    document.getElementById('selected-item-name').textContent = ITEMS[hotbarItems[selectedSlot]].name;
+}
+
+function selectHotbarSlot(idx) {
+    selectedSlot = idx;
+    renderHotbar();
+}
+
+function initInventoryUI() {
+    const grid = document.getElementById('inventory-grid');
+    grid.innerHTML = '';
+    for (const idStr in ITEMS) {
+        const id = parseInt(idStr);
+        const item = ITEMS[id];
+        const div = document.createElement('div');
+        div.className = 'inv-item';
+        div.innerHTML = `<img src="${itemIcons[id]}"><span>${item.name}</span>`;
+        div.onclick = () => {
+            hotbarItems[selectedSlot] = id;
+            renderHotbar();
+            showToast(`"${item.name}" tanlandi`);
+        };
+        grid.appendChild(div);
+    }
+}
+initInventoryUI();
+
+function toggleInventory(open) {
+    const inv = document.getElementById('inventory-menu');
+    if (open) {
+        gameState = 'inventory';
+        inv.style.display = 'flex';
+        document.exitPointerLock();
+    } else {
+        gameState = 'playing';
+        inv.style.display = 'none';
+        renderer.domElement.requestPointerLock();
+    }
+}
+
+function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.style.display = 'block';
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => t.style.display = 'none', 2500);
+}
+
+// Dunyoni tozalash va yangi boshlash
+function clearWorld() {
+    for (const [, m] of chunkMeshes) {
+        if (m.solid) { scene.remove(m.solid); m.solid.geometry.dispose(); }
+        if (m.trans) { scene.remove(m.trans); m.trans.geometry.dispose(); }
+    }
+    chunks.clear();
+    chunkMeshes.clear();
+    modifiedBlocks.clear();
+    activeLiquids.clear();
+    activeFires.clear();
+}
+
+const WORLD_NAMES = {
+    normal: "Oddiy dunyo", desert: "Cho'l dunyosi", snow: "Qorli dunyo",
+    lava: "Olovli dunyo", sky: "Osmon orollari", flat: "Tekis dunyo"
+};
+
+function startNewGame(type) {
+    clearWorld();
+    worldType = type;
+    worldSeed = Math.floor(Math.random() * 999999);
+    noiseGen = new SimpleNoise(worldSeed);
+    player.pos.set(8, 30, 8);
+    player.vel.set(0, 0, 0);
+    player.flying = false;
+    enterGameScreen();
+}
+
+function enterGameScreen() {
+    document.getElementById('start-menu').style.display = 'none';
+    document.getElementById('pause-menu').style.display = 'none';
+    document.getElementById('crosshair').style.display = 'block';
+    document.getElementById('hud-info').style.display = 'block';
+    document.getElementById('hotbar').style.display = 'flex';
+    document.getElementById('selected-item-name').style.display = 'block';
+    document.getElementById('hud-world').textContent = WORLD_NAMES[worldType];
+
+    renderHotbar();
+    updateChunksAroundPlayer();
+    gameState = 'playing';
+    renderer.domElement.requestPointerLock();
+}
+
+function pauseGame() {
+    gameState = 'paused';
+    document.getElementById('pause-menu').style.display = 'flex';
+}
+
+function resumeGame() {
+    document.getElementById('pause-menu').style.display = 'none';
+    gameState = 'playing';
+    renderer.domElement.requestPointerLock();
+}
+
+function exitToMenu() {
+    gameState = 'menu';
+    document.getElementById('pause-menu').style.display = 'none';
+    document.getElementById('crosshair').style.display = 'none';
+    document.getElementById('hud-info').style.display = 'none';
+    document.getElementById('hotbar').style.display = 'none';
+    document.getElementById('selected-item-name').style.display = 'none';
+    document.getElementById('start-menu').style.display = 'flex';
+    checkSavedGame();
+}
+
+// localStorage ga saqlash va yuklash
+function saveGame() {
+    const saveData = {
+        worldType,
+        worldSeed,
+        dayTime,
+        playerPos: { x: player.pos.x, y: player.pos.y, z: player.pos.z },
+        hotbarItems,
+        mods: Array.from(modifiedBlocks.entries())
+    };
+    try {
+        localStorage.setItem('voxel_craft_save', JSON.stringify(saveData));
+        showToast("✅ Dunyo muvaffaqiyatli saqlandi!");
+    } catch (e) {
+        showToast("❌ Xotira to'lib qoldi!");
+    }
+}
+
+function loadSavedGame() {
+    const raw = localStorage.getItem('voxel_craft_save');
+    if (!raw) return;
+    const data = JSON.parse(raw);
+    clearWorld();
+    worldType = data.worldType;
+    worldSeed = data.worldSeed;
+    dayTime = data.dayTime || 0.25;
+    noiseGen = new SimpleNoise(worldSeed);
+    player.pos.set(data.playerPos.x, data.playerPos.y, data.playerPos.z);
+    if (data.hotbarItems) data.hotbarItems.forEach((v, i) => hotbarItems[i] = v);
+    if (data.mods) data.mods.forEach(([k, v]) => modifiedBlocks.set(k, v));
+    enterGameScreen();
+    showToast("📂 Saqlangan dunyo yuklandi!");
+}
+
+function checkSavedGame() {
+    document.getElementById('btn-continue').disabled = !localStorage.getItem('voxel_craft_save');
+}
+checkSavedGame();
+
+/* ============================================================================
+   11. ASOSIY O'YIN SIKLI (GAME LOOP)
+   ============================================================================ */
+let lastTime = performance.now();
+function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+
+    if (gameState === 'playing') {
+        updatePlayerPhysics(dt);
+        updateChunksAroundPlayer();
+        updateRaycast();
+        updateWorldSimulation(dt);
+        updateDayNightCycle(dt);
+    }
+
+    renderer.render(scene, camera);
+}
+
+// Oyna o'lchami o'zgarganda moslashish
+window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
